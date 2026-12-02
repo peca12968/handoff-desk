@@ -54,6 +54,11 @@
           <button id="history-older" type="button" disabled>較舊版本</button>
           <span id="history-range"></span>
         </div>
+        <div class="history-controls">
+          <button id="history-pin" type="button" disabled>固定選取版為對照</button>
+          <button id="history-latest" type="button" hidden>改用列表最新版</button>
+          <span id="history-reference" aria-live="polite"></span>
+        </div>
         <p id="history-status" aria-live="polite"></p>
         <div id="history-comparison" class="columns" hidden>
           <section>
@@ -67,6 +72,11 @@
           </section>
           <section><h3 id="history-head-title"></h3><pre id="history-head-text"></pre></section>
         </div>
+        <details id="history-diff" hidden>
+          <summary>查看這兩版的逐行差異</summary>
+          <p id="history-diff-status"></p>
+          <ol id="history-diff-blocks"></ol>
+        </details>
         <button id="history-stage" type="button" disabled>載入舊版至草稿</button>
         <p id="history-stage-hint" hidden>請先處理編輯區的草稿，再載入舊版。</p>
       </div>

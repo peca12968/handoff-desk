@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
-import { merge, render } from "./merge.mjs";
+import { diffLines, merge, render } from "./merge.mjs";
 
 const root = fileURLToPath(new URL(".", import.meta.url));
 const fixture = name => readFileSync(join(root, "examples", name + ".txt"), "utf8");
@@ -116,4 +116,16 @@ test("CLI emits a complete plan on conflict and never emits partial resolved tex
   assert.equal(resolved.stdout, fixture("incoming").replace("待量測", "晚班已量測"));
   writeFileSync(path, Buffer.from([0xff]));
   assert.equal(cli("plan", path, path, path).status, 2);
+});
+
+test("line differences keep coordinates across insertions and removals", () => {
+  const original = "A\r\nB\r\nC\r\nD\r\nE";
+  const revised = "first\r\nA\r\nC\r\nD\r\nlast";
+  assert.deepEqual(diffLines(original, revised), [
+    { original: { line: 1, count: 0, text: "" }, revised: { line: 1, count: 1, text: "first\r\n" } },
+    { original: { line: 2, count: 1, text: "B\r\n" }, revised: { line: 3, count: 0, text: "" } },
+    { original: { line: 5, count: 1, text: "E" }, revised: { line: 5, count: 1, text: "last" } },
+  ]);
+  assert.deepEqual(diffLines(original, original), []);
+  assert.throws(() => diffLines(null, revised), TypeError);
 });

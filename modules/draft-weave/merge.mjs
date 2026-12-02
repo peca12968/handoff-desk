@@ -43,6 +43,25 @@ function changes(base, edited) {
   return edits;
 }
 
+
+export function diffLines(original, revised) {
+  if (typeof original !== "string" || typeof revised !== "string") {
+    throw new TypeError("Expected two plain text inputs");
+  }
+  const base = lines(original);
+  let delta = 0;
+  return changes(base, lines(revised)).map(edit => {
+    const previous = base.slice(edit.start, edit.end);
+    const next = edit.replacement;
+    const block = {
+      original: { line: edit.start + 1, count: previous.length, text: previous.join("") },
+      revised: { line: edit.start + delta + 1, count: next.length, text: next.join("") },
+    };
+    delta += next.length - previous.length;
+    return block;
+  });
+}
+
 function project(base, start, end, edits) {
   let cursor = start;
   const parts = [];

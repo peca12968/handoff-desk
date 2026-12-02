@@ -73,3 +73,10 @@ pre { margin: .8rem 0 0; white-space: pre-wrap; overflow-wrap: anywhere; color: 
 #history-selected-text { min-height: 7rem; margin-top: .8rem; padding: .65rem; border: 1px solid #bccfc3; border-radius: .35rem; }
 #history-head-text mark { background: #e6f2ad; color: #253918; box-shadow: 0 1px #769046; }
 #history-quote-status { margin: 0; color: #495d51; font-size: .9rem; overflow-wrap: anywhere; }
+
+#history-reference, #history-diff-status { color: #495d51; font-size: .9rem; }
+#history-diff { margin-top: .85rem; }
+#history-diff summary { cursor: pointer; font-weight: 650; }
+#history-diff-blocks { padding-left: 1.25rem; }
+#history-diff-blocks > li { margin-bottom: .65rem; }
+#history-diff-blocks p { margin: .3rem 0; font-size: .9rem; }

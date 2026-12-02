@@ -86,10 +86,13 @@ test("paginates immutable revisions and ignores late previews on a phone", async
     await expect(preview).toHaveValue("內容 21");
   } finally { unblock(); }
   await expect(preview).toHaveValue("內容 21");
+  await button(history, "固定選取版為對照").click();
   await history.getByRole("button", { name: "較舊版本" }).click();
   await expect(select.getByRole("option")).toHaveCount(3);
   await select.selectOption("1");
   await expect(preview).toHaveValue("內容 1");
+  await expect(history.locator("#history-head-text")).toHaveText("內容 21");
+  await button(history, "改用列表最新版").click();
   await expect(history.getByRole("button", { name: "較舊版本" })).toBeDisabled();
   await write(request, endpoint, "內容 24");
   await expect(history.locator("#history-head-text")).toHaveText("內容 23");
@@ -159,4 +162,46 @@ test("locates a quote after a paragraph moves and revisits it after reloading", 
   const current = await request.get(endpoint);
   expect(current.headers()["handoff-revision"]).toBe("4");
   expect(await current.text()).toBe(missing.text);
+});
+
+
+test("pins two historical versions, shows line differences and preserves the pair on refresh", async ({ page, request }) => {
+  await page.setViewportSize({ width: 360, height: 800 });
+  const original = "送貨：下午\n驗收：北門\n備品：一樓";
+  const pinned = "送貨：三點\n驗收：北門\n補記：核對箱數\n備品：一樓";
+  const changed = pinned.replace("一樓", "二樓");
+  const endpoint = await create(page, original);
+  await write(request, endpoint, pinned);
+  await write(request, endpoint, changed);
+  await page.reload();
+  await expect(editor(page)).toHaveValue(changed);
+  await button(page, "查看版本歷史").click();
+  const panel = historyPanel(page);
+  const selected = panel.getByLabel("查看版本");
+  await expect(selected).toHaveValue("2");
+  await button(panel, "固定選取版為對照").click();
+  await expect(panel.locator("#history-reference")).toHaveText("已固定第 2 版作為對照。");
+  await selected.selectOption("1");
+  await expect(panel.locator("#history-selected-text")).toHaveValue(original);
+  await expect(panel.locator("#history-head-text")).toHaveText(pinned);
+  await panel.getByText("查看這兩版的逐行差異", { exact: true }).click();
+  const diff = panel.locator("#history-diff-blocks > li");
+  await expect(diff).toHaveCount(2);
+  await expect(diff.first()).toContainText("送貨：下午");
+  await expect(diff.first()).toContainText("送貨：三點");
+  await expect(diff.last()).toContainText("對照版 · 第 2 版");
+  await expect(diff.last()).toContainText("第 3 行起 · 1 行");
+  await expect(diff.last()).toContainText("補記：核對箱數");
+
+  await write(request, endpoint, changed.replace("北門", "南門"));
+  await button(panel, "更新版本列表").click();
+  await expect(selected).toHaveValue("1");
+  await expect(panel.locator("#history-head-title")).toHaveText("對照第 2 版");
+  await expect(diff).toHaveCount(2);
+  await button(panel, "改用列表最新版").click();
+  await expect(panel.locator("#history-head-title")).toHaveText("對照第 4 版");
+  await expect(diff.first()).toContainText("南門");
+  await expect(editor(page)).toHaveValue(changed);
+  expect((await request.get(endpoint)).headers()["handoff-revision"]).toBe("4");
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(360);
 });

@@ -1,3 +1,4 @@
+import { diffLines } from "../modules/draft-weave/merge.mjs";
 import { quoteLocation } from "./quote-location.js";
 
 const pageSize = 20;
@@ -7,17 +8,23 @@ export function revisionHistory({ read, canStage, matchesEditor, stage, quoteKey
   const toggle = get("toggle"), panel = get("panel"), versions = get("version");
   const newer = get("newer"), older = get("older"), stageButton = get("stage");
   const message = get("status"), comparison = get("comparison");
-  let head = null, selected = null, top = 0, active = null;
+  const pin = get("pin"), latest = get("latest"), diff = get("diff");
+  let head = null, pinned = null, selected = null, compared = null, top = 0, active = null;
+  let diffReady = false;
+  let preferredRevision = 0;
   const selectedText = get("selected-text");
   const showQuote = quoteLocation({
     source: selectedText, output: get("head-text"), locate: get("locate"), clear: get("clear-quote"),
-    status: get("quote-status"), storageKey: quoteKey, selected: () => selected, head: () => head,
+    status: get("quote-status"), storageKey: quoteKey, selected: () => selected, head: () => compared,
   });
 
   function sync(available) {
     if (available !== undefined) document.getElementById("revision-history").hidden = !available;
     const different = selected && head && selected.rev < head.rev;
     const editable = canStage();
+    pin.disabled = !selected || selected.rev === pinned?.rev;
+    latest.hidden = !pinned;
+    latest.disabled = !selected;
     stageButton.disabled = !different || !editable || matchesEditor(selected);
     get("stage-hint").hidden = !different || editable;
   }
@@ -25,8 +32,8 @@ export function revisionHistory({ read, canStage, matchesEditor, stage, quoteKey
   function begin() {
     active?.abort();
     active = new AbortController();
-    selected = null;
-    comparison.hidden = true;
+    selected = compared = null;
+    comparison.hidden = diff.hidden = true;
     message.textContent = "正在讀取版本…";
     sync();
     return active.signal;
@@ -36,23 +43,66 @@ export function revisionHistory({ read, canStage, matchesEditor, stage, quoteKey
     if (!signal.aborted) message.textContent = error instanceof TypeError ? "連線失敗，請更新版本列表。" : error.message;
   }
 
+
+  function element(tag, text) {
+    const node = document.createElement(tag);
+    node.textContent = text;
+    return node;
+  }
+
+  function showDiff() {
+    if (!diff.open || !selected || !compared || diffReady) return;
+    diffReady = true;
+    const rows = get("diff-blocks");
+    rows.replaceChildren();
+    try {
+      const blocks = diffLines(selected.text, compared.text);
+      get("diff-status").textContent = blocks.length ? blocks.length + " 段差異" : "兩版文字完全相同。";
+      rows.replaceChildren(...blocks.map(({ original, revised }) => {
+        const row = document.createElement("li");
+        const columns = document.createElement("div");
+        columns.className = "columns";
+        for (const [label, side, revision] of [["選取版", original, selected.rev], ["對照版", revised, compared.rev]]) {
+          const part = document.createElement("section");
+          part.append(element("strong", label + " · 第 " + revision + " 版"),
+            element("p", "第 " + side.line + " 行起 · " + side.count + " 行"));
+          if (side.count) part.append(element("pre", side.text));
+          columns.append(part);
+        }
+        row.append(columns);
+        return row;
+      }));
+    } catch (error) {
+      if (!(error instanceof RangeError)) throw error;
+      get("diff-status").textContent = "差異段落超過逐行比較上限，可在上方查看兩版全文。";
+    }
+  }
+
+  function showCompared() {
+    compared = pinned ?? head;
+    get("head-title").textContent = `對照第 ${compared.rev} 版`;
+    get("reference").textContent = pinned ? `已固定第 ${pinned.rev} 版作為對照。` : "";
+    showQuote();
+    comparison.hidden = diff.hidden = false;
+    diffReady = false;
+    showDiff();
+    message.textContent = selected.text === compared.text ? "兩版內容相同。" : "兩版內容有差異。";
+    sync();
+  }
+
   async function choose() {
     if (!head || !versions.value) return;
-    const revision = Number(versions.value);
+    const revision = preferredRevision = Number(versions.value);
     const signal = begin();
     try {
-      const value = revision === head.rev ? head : await read(revision, signal);
+      const value = revision === head.rev ? head : revision === pinned?.rev ? pinned : await read(revision, signal);
       if (signal.aborted) return;
       if (value.rev !== revision) throw Error("伺服器回傳的版號與選取版本不符。");
       selected = value;
       get("selected-title").textContent = `已選第 ${selected.rev} 版`;
       selectedText.value = selected.text;
       selectedText.setSelectionRange(0, 0);
-      get("head-title").textContent = `對照第 ${head.rev} 版`;
-      showQuote();
-      comparison.hidden = false;
-      message.textContent = selected.text === head.text ? "兩版內容相同。" : "兩版內容有差異。";
-      sync();
+      showCompared();
     } catch (error) { fail(error, signal); }
   }
 
@@ -72,6 +122,7 @@ export function revisionHistory({ read, canStage, matchesEditor, stage, quoteKey
   }
 
   async function refresh() {
+    const keep = pinned ? preferredRevision : 0;
     head = null;
     versions.replaceChildren();
     versions.disabled = newer.disabled = older.disabled = true;
@@ -81,7 +132,9 @@ export function revisionHistory({ read, canStage, matchesEditor, stage, quoteKey
       const current = await read(undefined, signal);
       if (signal.aborted) return;
       head = current;
-      showPage(head.rev, Math.max(1, head.rev - 1));
+      const revision = keep > 0 && keep <= head.rev ? keep : Math.max(1, head.rev - 1);
+      const pageTop = head.rev - Math.floor((head.rev - revision) / pageSize) * pageSize;
+      showPage(pageTop, revision);
     } catch (error) { fail(error, signal); }
   }
 
@@ -92,6 +145,19 @@ export function revisionHistory({ read, canStage, matchesEditor, stage, quoteKey
     if (panel.hidden) active?.abort();
     else refresh();
   });
+  pin.addEventListener("click", () => {
+    if (!selected) return;
+    pinned = selected;
+    showCompared();
+    versions.focus();
+  });
+  latest.addEventListener("click", () => {
+    if (!selected) return;
+    pinned = null;
+    showCompared();
+    versions.focus();
+  });
+  diff.addEventListener("toggle", showDiff);
   versions.addEventListener("change", choose);
   get("refresh").addEventListener("click", refresh);
   newer.addEventListener("click", () => showPage(Math.min(head.rev, top + pageSize)));
