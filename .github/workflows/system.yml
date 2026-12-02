@@ -24,6 +24,8 @@ jobs:
     - run: dotnet restore modules/handoff-notes-api/src --locked-mode
     - run: dotnet build modules/handoff-notes-api/src -c Release --no-restore
     - run: npm ci
+    - run: node --test hosted/notes.test.mjs
+      if: matrix.engine == 'chromium'
     - run: npm run build
     - run: npx playwright install --with-deps ${{ matrix.engine }}
     - run: npm test -- --project=${{ matrix.engine }}

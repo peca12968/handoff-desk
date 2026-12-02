@@ -4,12 +4,13 @@ import { revisionHistory } from "./revision-history.js";
 const $ = id => document.getElementById(id);
 const draft = $("draft");
 const save = $("save");
+const notesPath = new URL("api/notes", location.href).pathname;
 const noteId = new URLSearchParams(location.search).get("note");
 const uuid = /^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i;
 const limit = 16_384;
 const encoder = new TextEncoder();
 
-let endpoint = noteId === null ? null : "/api/notes/" + encodeURIComponent(noteId);
+let endpoint = noteId === null ? null : notesPath + "/" + encodeURIComponent(noteId);
 const draftKey = id => "handoff-desk:draft:v1:" + (id?.toLowerCase() ?? "new");
 let storageKey = draftKey(noteId);
 let base = null;
@@ -174,7 +175,7 @@ save.addEventListener("click", async () => {
   const headers = { "Content-Type": "text/plain;charset=utf-8" };
   if (reviewed) headers["If-Match"] = reviewed.tag;
   try {
-    const response = await fetch(endpoint || "/api/notes", {
+    const response = await fetch(endpoint || notesPath, {
       method: reviewed ? "PUT" : "POST", headers, body: text
     });
     if (response.status === 412 && reviewed) {
@@ -192,10 +193,11 @@ save.addEventListener("click", async () => {
     let createdId = null;
     if (!endpoint) {
       const path = response.headers.get("location") || "";
-      createdId = path.slice("/notes/".length);
-      if (!path.startsWith("/notes/") || !uuid.test(createdId)) throw new Error("伺服器未提供有效的紀錄網址。");
+      const prefix = [notesPath + "/", "/notes/"].find(value => path.startsWith(value));
+      createdId = prefix ? path.slice(prefix.length) : "";
+      if (!uuid.test(createdId)) throw new Error("伺服器未提供有效的紀錄網址。");
       history.replaceState(null, "", "?note=" + createdId);
-      endpoint = "/api/notes/" + createdId;
+      endpoint = notesPath + "/" + createdId;
     }
     base = saved;
     latest = null;
