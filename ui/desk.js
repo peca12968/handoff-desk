@@ -49,7 +49,7 @@ function restoreDraft() {
     if (endpoint) {
       const saved = stored.base;
       if (!saved || typeof saved.text !== "string" || typeof saved.tag !== "string" ||
-          !/^"[\da-f]{32}"$/i.test(saved.tag) ||
+          !/^(?:W\/)?"[\da-f]{32}"$/i.test(saved.tag) ||
           !Number.isSafeInteger(saved.rev) || saved.rev < 1) return;
       base = saved;
       recovering = true;
@@ -100,7 +100,7 @@ function render() {
 }
 
 function version(response, text) {
-  const tag = response.headers.get("etag");
+  const tag = response.headers.get("handoff-etag") ?? response.headers.get("etag");
   const rev = Number(response.headers.get("handoff-revision"));
   if (!tag || !Number.isSafeInteger(rev) || rev < 1) throw new Error("版本資訊不完整。");
   return { text, tag, rev };

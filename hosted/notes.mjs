@@ -15,12 +15,12 @@ export function createHandoffNotes() {
   const newTag = () => '"' + crypto.randomUUID().replaceAll("-", "") + '"';
 
   function reply(status, body = null, headers = {}) {
-    return new Response(body, { status, headers: { "Cache-Control": "private, no-store",
+    return new Response(body, { status, headers: { "Cache-Control": "private, no-store, no-transform",
       "Content-Type": "text/plain; charset=utf-8", "X-Content-Type-Options": "nosniff", ...headers } });
   }
 
   const noteReply = (status, row, body = null, extra = {}) => reply(status, body, {
-    ETag: row.tag, "Handoff-Revision": String(row.revision), ...extra,
+    ETag: row.tag, "Handoff-ETag": row.tag, "Handoff-Revision": String(row.revision), ...extra,
   });
 
   async function readBody(request) {

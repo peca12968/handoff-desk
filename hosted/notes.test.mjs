@@ -44,6 +44,7 @@ test("one conditional writer wins and all committed versions remain unchanged", 
   const expected = edits[competing.findIndex(result => result.status === 204)];
   const head = await call("GET", path);
   assert.equal(await head.text(), expected);
+  assert.equal(head.headers.get("Handoff-ETag"), head.headers.get("ETag"));
   assert.equal(head.headers.get("Handoff-Revision"), "2");
   assert.equal(await (await call("GET", path + "/revisions/1")).text(), "早班原文\n");
   assert.equal(await (await call("GET", path + "/revisions/2")).text(), expected);
@@ -64,6 +65,8 @@ test("rejects malformed and cross-origin writes and enforces the byte limit", as
   assert.equal(created.status, 201);
   const path = created.headers.get("Location");
   assert.equal(await (await call("GET", path)).text(), max);
+  const weak = "W/" + created.headers.get("ETag");
+  assert.equal((await call("PUT", path, "變更", { "If-Match": weak })).status, 400);
   assert.equal((await call("PUT", path, "變更")).status, 428);
   assert.equal((await call("PUT", path, "變更", { "If-Match": "*" })).status, 400);
   assert.equal((await call("PUT", path, "變更", { Origin: "https://elsewhere.test", "If-Match": created.headers.get("ETag") })).status, 403);

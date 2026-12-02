@@ -149,3 +149,33 @@ test("large line comparisons leave manual reconciliation available", async ({pag
   await expect(editor(page)).toHaveValue(local);
   await expect(button(page, "儲存合併結果")).toBeEnabled();
 });
+
+test("uses the original handoff version token when a proxy weakens the response ETag", async ({page, request}) => {
+  const created = await request.post("/api/notes", {data: "同一份原稿", headers: {"Content-Type": "text/plain"}});
+  expect(created.status()).toBe(201);
+  const resource = "/api" + created.headers().location;
+  await page.route("**" + resource, async route => {
+    if (route.request().method() !== "GET") return route.continue();
+    const result = await route.fetch();
+    const tag = result.headers().etag;
+    await route.fulfill({response: result, headers: {...result.headers(), etag: "W/" + tag, "handoff-etag": tag}});
+  });
+  await page.goto("/?note=" + resource.split("/").at(-1));
+  await expect(editor(page)).toHaveValue("同一份原稿");
+  await editor(page).fill("另一個裝置完成交班");
+  await button(page, "儲存修改").click();
+  await expect(page.getByRole("status")).toHaveText("已儲存第 2 版");
+  const latest = await request.get(resource);
+  expect(await latest.text()).toBe("另一個裝置完成交班");
+  const id = resource.split("/").at(-1);
+  await page.evaluate(({id, tag}) => sessionStorage.setItem("handoff-desk:draft:v1:" + id, JSON.stringify({
+    text: "待送出的舊草稿", base: {text: "另一個裝置完成交班", tag, rev: 2},
+  })), {id, tag: "W/" + latest.headers().etag});
+  await page.reload();
+  await expect(page.getByRole("heading", {name: "版本對照"})).toBeVisible();
+  await expect(editor(page)).toHaveValue("待送出的舊草稿");
+  await button(page, "預覽三方合併").click();
+  await button(page, "套用到草稿").click();
+  await button(page, "儲存修改").click();
+  await expect(page.getByRole("status")).toHaveText("已儲存第 3 版");
+});
