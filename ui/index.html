@@ -10,8 +10,8 @@
 <body>
   <header><div class="brand"><span class="mark" aria-hidden="true"><i></i><i></i><i></i></span>交班簿 <span lang="en">Handoff Desk</span></div></header>
   <main>
-    <div class="topline"><h1>交班紀錄</h1><a id="shared" hidden target="_blank" rel="noopener">在新分頁開啟</a></div>
-    <div class="layout">
+    <div class="topline"><h1 id="desk-title">交班紀錄</h1><a id="shared" hidden target="_blank" rel="noopener">在新分頁開啟</a></div>
+    <div id="editor" class="layout">
       <section class="sheet" aria-labelledby="editor-title">
         <div class="sheet-head"><h2 id="editor-title"><label for="draft">交班內容</label></h2><span id="version">新紀錄</span></div>
         <textarea id="draft" rows="10" autocomplete="off" placeholder="記下已完成的事、待處理事項與接班提醒…" disabled></textarea>
@@ -45,26 +45,33 @@
         <button id="history-toggle" type="button" aria-expanded="false" aria-controls="history-panel">查看版本歷史</button>
       </div>
       <div id="history-panel" hidden>
-        <div class="history-controls">
+        <div class="history-controls history-editor-only">
           <label for="history-version">查看版本</label><select id="history-version" disabled></select>
           <button id="history-refresh" type="button">更新版本列表</button>
         </div>
-        <div class="history-controls" aria-label="歷史分頁">
+        <div class="history-controls history-editor-only" aria-label="歷史分頁">
           <button id="history-newer" type="button" disabled>較新版本</button>
           <button id="history-older" type="button" disabled>較舊版本</button>
           <span id="history-range"></span>
         </div>
-        <div class="history-controls">
+        <div class="history-controls history-editor-only">
           <button id="history-pin" type="button" disabled>固定選取版為對照</button>
           <button id="history-latest" type="button" hidden>改用列表最新版</button>
           <span id="history-reference" aria-live="polite"></span>
         </div>
         <p id="history-status" aria-live="polite"></p>
+        <button id="history-retry-pair" type="button" hidden>重新讀取兩版</button>
+        <div id="history-share" class="history-controls" hidden>
+          <a id="history-share-link" target="_blank" rel="noopener">開啟唯讀對照</a>
+          <button id="history-copy" type="button">複製對照連結</button>
+          <p id="history-copy-status" aria-live="polite"></p>
+          <input id="history-share-url" aria-label="唯讀對照連結" type="url" readonly hidden>
+        </div>
         <div id="history-comparison" class="columns" hidden>
           <section>
             <h3 id="history-selected-title"></h3>
             <textarea id="history-selected-text" aria-labelledby="history-selected-title" readonly rows="6"></textarea>
-            <div class="history-controls">
+            <div class="history-controls history-editor-only">
               <button id="history-locate" type="button">在對照版定位選取文字</button>
               <button id="history-clear-quote" type="button" hidden>清除定位</button>
             </div>
@@ -77,7 +84,7 @@
           <p id="history-diff-status"></p>
           <ol id="history-diff-blocks"></ol>
         </details>
-        <button id="history-stage" type="button" disabled>載入舊版至草稿</button>
+        <button id="history-stage" class="history-editor-only" type="button" disabled>載入舊版至草稿</button>
         <p id="history-stage-hint" hidden>請先處理編輯區的草稿，再載入舊版。</p>
       </div>
     </section>

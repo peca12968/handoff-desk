@@ -3,7 +3,7 @@ import { quoteLocation } from "./quote-location.js";
 
 const pageSize = 20;
 
-export function revisionHistory({ read, canStage, matchesEditor, stage, quoteKey }) {
+export function revisionHistory({ read, canStage, matchesEditor, stage, quoteKey, readOnly, comparisonLink }) {
   const get = name => document.getElementById("history-" + name);
   const toggle = get("toggle"), panel = get("panel"), versions = get("version");
   const newer = get("newer"), older = get("older"), stageButton = get("stage");
@@ -13,7 +13,9 @@ export function revisionHistory({ read, canStage, matchesEditor, stage, quoteKey
   let diffReady = false;
   let preferredRevision = 0;
   const selectedText = get("selected-text");
-  const showQuote = quoteLocation({
+  const retryPair = get("retry-pair"), share = get("share"), shareLink = get("share-link");
+  const shareUrl = get("share-url"), copyStatus = get("copy-status");
+  const showQuote = readOnly ? () => { get("head-text").textContent = compared.text; } : quoteLocation({
     source: selectedText, output: get("head-text"), locate: get("locate"), clear: get("clear-quote"),
     status: get("quote-status"), storageKey: quoteKey, selected: () => selected, head: () => compared,
   });
@@ -21,12 +23,13 @@ export function revisionHistory({ read, canStage, matchesEditor, stage, quoteKey
   function sync(available) {
     if (available !== undefined) document.getElementById("revision-history").hidden = !available;
     const different = selected && head && selected.rev < head.rev;
-    const editable = canStage();
+    const editable = !readOnly && canStage();
     pin.disabled = !selected || selected.rev === pinned?.rev;
     latest.hidden = !pinned;
     latest.disabled = !selected;
     stageButton.disabled = !different || !editable || matchesEditor(selected);
-    get("stage-hint").hidden = !different || editable;
+    get("stage-hint").hidden = readOnly || !different || editable;
+    share.hidden = readOnly || !selected || !compared || selected.rev === compared.rev;
   }
 
   function begin() {
@@ -83,11 +86,22 @@ export function revisionHistory({ read, canStage, matchesEditor, stage, quoteKey
     get("head-title").textContent = `對照第 ${compared.rev} 版`;
     get("reference").textContent = pinned ? `已固定第 ${pinned.rev} 版作為對照。` : "";
     showQuote();
+    if (!readOnly) shareLink.href = comparisonLink(selected.rev, compared.rev);
+    shareUrl.hidden = true;
+    copyStatus.textContent = "";
     comparison.hidden = diff.hidden = false;
     diffReady = false;
     showDiff();
     message.textContent = selected.text === compared.text ? "兩版內容相同。" : "兩版內容有差異。";
     sync();
+  }
+
+  function showSelected(value) {
+    selected = value;
+    get("selected-title").textContent = `已選第 ${selected.rev} 版`;
+    selectedText.value = selected.text;
+    selectedText.setSelectionRange(0, 0);
+    showCompared();
   }
 
   async function choose() {
@@ -98,11 +112,7 @@ export function revisionHistory({ read, canStage, matchesEditor, stage, quoteKey
       const value = revision === head.rev ? head : revision === pinned?.rev ? pinned : await read(revision, signal);
       if (signal.aborted) return;
       if (value.rev !== revision) throw Error("伺服器回傳的版號與選取版本不符。");
-      selected = value;
-      get("selected-title").textContent = `已選第 ${selected.rev} 版`;
-      selectedText.value = selected.text;
-      selectedText.setSelectionRange(0, 0);
-      showCompared();
+      showSelected(value);
     } catch (error) { fail(error, signal); }
   }
 
@@ -138,6 +148,52 @@ export function revisionHistory({ read, canStage, matchesEditor, stage, quoteKey
     } catch (error) { fail(error, signal); }
   }
 
+  function openShared(pair) {
+    document.getElementById("history-title").textContent = "唯讀版本對照";
+    for (const control of document.querySelectorAll(".history-editor-only")) control.hidden = true;
+    toggle.hidden = true;
+    sync(true);
+    panel.hidden = false;
+    if (!pair) {
+      message.textContent = "對照連結格式有誤，請確認紀錄網址與兩個不同版號。";
+      return;
+    }
+    const [left, right] = pair;
+    async function loadPair() {
+      const signal = begin();
+      retryPair.hidden = true;
+      try {
+        const [a, b] = await Promise.all([read(left, signal), read(right, signal)]);
+        if (signal.aborted) return;
+        if (a.rev !== left || b.rev !== right) throw Error("伺服器回傳的版號與連結不符。");
+        pinned = b;
+        diff.open = true;
+        showSelected(a);
+      } catch (error) {
+        if (signal.aborted) return;
+        message.textContent = error instanceof TypeError ? "連線失敗，請重讀這兩版。" : error.message;
+        retryPair.hidden = false;
+      }
+    }
+    retryPair.onclick = loadPair;
+    loadPair();
+  }
+
+  get("copy").addEventListener("click", async () => {
+    if (share.hidden) return;
+    const href = shareLink.href;
+    try {
+      await navigator.clipboard.writeText(href);
+      if (!share.hidden && shareLink.href === href) copyStatus.textContent = "已複製唯讀對照連結。";
+    } catch {
+      if (share.hidden || shareLink.href !== href) return;
+      shareUrl.value = href;
+      shareUrl.hidden = false;
+      shareUrl.select();
+      copyStatus.textContent = "已選取連結，可手動複製。";
+    }
+  });
+
   toggle.addEventListener("click", () => {
     panel.hidden = !panel.hidden;
     toggle.setAttribute("aria-expanded", String(!panel.hidden));
@@ -165,5 +221,5 @@ export function revisionHistory({ read, canStage, matchesEditor, stage, quoteKey
   stageButton.addEventListener("click", () => {
     if (!stageButton.disabled && canStage() && !matchesEditor(selected)) stage(selected);
   });
-  return { sync };
+  return { sync, openShared };
 }

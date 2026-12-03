@@ -5,7 +5,9 @@ const $ = id => document.getElementById(id);
 const draft = $("draft");
 const save = $("save");
 const notesPath = new URL("api/notes", location.href).pathname;
-const noteId = new URLSearchParams(location.search).get("note");
+const params = new URLSearchParams(location.search);
+const noteId = params.get("note");
+const readOnly = params.has("compare");
 const uuid = /^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i;
 const limit = 16_384;
 const encoder = new TextEncoder();
@@ -20,8 +22,24 @@ let verified = false;
 let recovering = false;
 let reviewChoices = [];
 
+function comparisonPair() {
+  if (params.getAll("compare").length !== 1 || params.getAll("note").length !== 1 || !uuid.test(noteId ?? "")) return null;
+  const pair = params.get("compare");
+  if (!/^[1-9][0-9]{0,15},[1-9][0-9]{0,15}$/.test(pair)) return null;
+  const [left, right] = pair.split(",").map(Number);
+  return Number.isSafeInteger(left) && Number.isSafeInteger(right) && left !== right ? [left, right] : null;
+}
+
+function noteLink(pair) {
+  const url = new URL(location.href);
+  url.search = new URLSearchParams({ note:url.searchParams.get("note") });
+  if (pair) url.searchParams.set("compare", pair.join(","));
+  url.hash = "";
+  return url.href;
+}
+
 const historyPanel = revisionHistory({
-  read,
+  read, readOnly, comparisonLink: (left, right) => noteLink([left, right]),
   quoteKey: () => storageKey.replace(":draft:", ":quote:"),
   canStage: () => verified && !busy && !hasDraft(),
   matchesEditor: candidate => candidate.text === base?.text,
@@ -109,7 +127,11 @@ function version(response, text) {
 async function read(revision, signal) {
   const path = revision === undefined ? endpoint : endpoint + "/revisions/" + revision;
   const response = await fetch(path, { cache: "no-store", signal });
-  if (response.status === 404) throw new Error(revision === undefined ? "找不到這份交班紀錄，請確認網址。" : "找不到這個版本，請更新版本列表。");
+  if (response.status === 404) {
+    const message = revision === undefined ? "找不到這份交班紀錄，請確認網址。" :
+      readOnly ? "找不到連結指定的版本，請確認版號。" : "找不到這個版本，請更新版本列表。";
+    throw new Error(message);
+  }
   if (!response.ok) throw new Error("無法讀取紀錄，請稍後重試。");
   const text = await response.text();
   return version(response, text.replace(/\r\n?/g, "\n"));
@@ -165,7 +187,7 @@ async function openNote() {
 }
 
 save.addEventListener("click", async () => {
-  if (save.disabled) return;
+  if (readOnly || save.disabled) return;
   const origin = document.activeElement === save ? save : null;
   let target = save;
   busy = true;
@@ -218,6 +240,7 @@ save.addEventListener("click", async () => {
 });
 
 draft.addEventListener("input", () => {
+  if (readOnly) return;
   if (!$("review").hidden) closeReview();
   reviewChoices = [];
   rememberDraft();
@@ -271,7 +294,17 @@ $("discard").addEventListener("click", () => {
   render();
   $("preview").focus();
 });
-if (noteId === null) {
+if (readOnly) {
+  $("desk-title").textContent = "交班版本對照";
+  $("editor").hidden = true;
+  const pair = comparisonPair();
+  if (pair) {
+    $("shared").textContent = "開啟原紀錄";
+    $("shared").href = noteLink();
+    $("shared").hidden = false;
+  }
+  historyPanel.openShared(pair);
+} else if (noteId === null) {
   restoreDraft();
   status(hasDraft() ? "已復原尚未建立的草稿" : "等待建立");
   render();

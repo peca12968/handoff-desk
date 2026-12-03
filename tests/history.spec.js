@@ -205,3 +205,65 @@ test("pins two historical versions, shows line differences and preserves the pai
   expect((await request.get(endpoint)).headers()["handoff-revision"]).toBe("4");
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(360);
 });
+
+test("shares the displayed historical pair as a read-only link across devices", async ({page, request, browser}) => {
+  await page.addInitScript(() => Object.defineProperty(navigator, "clipboard", {value:undefined}));
+  const endpoint = await create(page, "第一班：門口待清點\n備品：一樓");
+  await write(request, endpoint, "第二班：門口已清點\n備品：一樓");
+  await write(request, endpoint, "第三班：門口已清點\n備品：二樓");
+  const note = new URL(page.url()).searchParams.get("note");
+  await page.reload();
+  await expect(editor(page)).toHaveValue("第三班：門口已清點\n備品：二樓");
+  await button(page, "查看版本歷史").click();
+  const panel = historyPanel(page);
+  await expect(panel.getByLabel("查看版本")).toHaveValue("2");
+  await button(panel, "固定選取版為對照").click();
+  await panel.getByLabel("查看版本").selectOption("1");
+  const link = panel.getByRole("link", {name:"開啟唯讀對照"});
+  await expect(link).toBeVisible();
+  const href = await link.getAttribute("href");
+  expect([...new URL(href).searchParams]).toEqual([["note",note],["compare","1,2"]]);
+  await button(panel, "複製對照連結").click();
+  const copy = panel.getByLabel("唯讀對照連結");
+  await expect(copy).toHaveValue(href);
+  await expect(copy).toBeFocused();
+
+  await write(request, endpoint, "第四班：新增的更新");
+  const other = await browser.newContext({viewport:{width:360,height:820}});
+  try {
+    const view = await other.newPage();
+    const requests = [];
+    const storageKey = "handoff-desk:draft:v1:" + note;
+    await view.addInitScript(key => sessionStorage.setItem(key, "另一個裝置的草稿"), storageKey);
+    view.on("request", req => {
+      const path = new URL(req.url()).pathname;
+      if (path.startsWith(endpoint)) requests.push(req.method() + " " + path);
+    });
+    await view.goto(href);
+    await expect(view.getByRole("heading",{name:"唯讀版本對照"})).toBeVisible();
+    await expect(view.locator("#history-selected-text")).toHaveValue("第一班：門口待清點\n備品：一樓");
+    await expect(view.locator("#history-head-text")).toHaveText("第二班：門口已清點\n備品：一樓");
+    await expect(view.locator("#history-diff-blocks > li").first()).toContainText("第二班：門口已清點");
+    await expect(editor(view)).toBeHidden();
+    await expect(button(view, "載入舊版至草稿")).toBeHidden();
+    expect(await view.getByRole("link",{name:"開啟原紀錄"}).getAttribute("href")).toBe(href.split("&")[0]);
+    expect(await view.evaluate(key => sessionStorage.getItem(key), storageKey)).toBe("另一個裝置的草稿");
+    expect(requests.sort()).toEqual(["GET " + endpoint + "/revisions/1","GET " + endpoint + "/revisions/2"]);
+    expect(await view.evaluate(() => document.documentElement.scrollWidth)).toBe(360);
+
+    const invalid = new URL(href);
+    invalid.searchParams.set("compare","1,1");
+    await view.goto(invalid.href);
+    await expect(view.locator("#history-status")).toContainText("對照連結格式有誤");
+    expect(requests).toHaveLength(2);
+
+    invalid.searchParams.set("compare","1,99");
+    await view.goto(invalid.href);
+    await expect(view.locator("#history-status")).toHaveText("找不到連結指定的版本，請確認版號。");
+    await expect(button(view,"重新讀取兩版")).toBeVisible();
+    await expect(view.locator("#history-comparison")).toBeHidden();
+    expect((await request.get(endpoint)).headers()["handoff-revision"]).toBe("4");
+  } finally {
+    await other.close();
+  }
+});

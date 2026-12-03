@@ -67,6 +67,8 @@ pre { margin: .8rem 0 0; white-space: pre-wrap; overflow-wrap: anywhere; color: 
 .history-heading, .history-controls { display: flex; flex-wrap: wrap; align-items: center; gap: .55rem .8rem; }
 .history-heading { justify-content: space-between; }
 .history-controls { margin: .8rem 0; }
+.history-controls input { font: inherit; max-width: 100%; flex-basis: 100%; }
+#history-copy-status { margin: 0; overflow-wrap: anywhere; }
 .history-controls select { font: inherit; color: inherit; border: 1px solid #52766b; background: #fff; border-radius: .35rem; padding: .4rem; }
 #history-stage { margin-top: .85rem; }
 #history-stage-hint, #history-range { color: #495d51; font-size: .9rem; }
