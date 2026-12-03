@@ -1,0 +1,136 @@
+name: Verify consolidated handbook-search
+'on':
+- push
+- pull_request
+permissions:
+  contents: read
+jobs:
+  retrieval:
+    runs-on: ${{ matrix.os }}
+    strategy:
+      matrix:
+        os:
+        - ubuntu-latest
+        - windows-latest
+        python:
+        - '3.12'
+        - '3.13'
+    env:
+      PYTHONUTF8: '1'
+    steps:
+    - uses: actions/checkout@v4
+    - uses: actions/setup-python@v5
+      with:
+        python-version: ${{ matrix.python }}
+    - run: python -m unittest -v
+    - run: python sync_demo.py
+    - run: python handbook.py index examples/handbook
+    - run: python handbook.py eval examples/queries.json -k 3
+    - uses: actions/checkout@v4
+      if: matrix.python == '3.12'
+      with:
+        ref: 68ba4b7d07522cf2a0c8cccd8da080ec52aedc59
+        path: modules/handbook-search/vector-checkout
+        persist-credentials: false
+        repository: peca12968/handbook-search
+    - if: matrix.python == '3.12'
+      run: 'python -m pip install --only-binary=:all: -r vector-checkout/requirements.txt'
+    - if: matrix.python == '3.12'
+      run: python scope_demo.py vector-checkout/sieve.py
+    defaults:
+      run:
+        working-directory: modules/handbook-search
+  browser-search:
+    runs-on: ${{ matrix.os }}
+    strategy:
+      matrix:
+        os:
+        - ubuntu-latest
+        - windows-latest
+    steps:
+    - uses: actions/checkout@v4
+    - uses: actions/setup-python@v5
+      with:
+        python-version: '3.12'
+    - uses: actions/setup-node@v6
+      with:
+        node-version: '24'
+    - run: npm --prefix web ci
+    - run: npm --prefix web run build
+    - run: npm --prefix web test
+    defaults:
+      run:
+        working-directory: modules/handbook-search
+  vector-sieve-recall:
+    runs-on: ${{ matrix.os }}
+    strategy:
+      matrix:
+        os:
+        - ubuntu-latest
+        - windows-latest
+    steps:
+    - uses: actions/checkout@v7
+    - uses: actions/setup-python@v6
+      with:
+        python-version: '3.12'
+    - run: 'python -m pip install --only-binary=:all: -r requirements.txt'
+    - run: python -m unittest -v
+    - run: python demo.py
+    defaults:
+      run:
+        working-directory: modules/handbook-search/modules/vector-sieve
+  ticket-triage-verify:
+    runs-on: ${{ matrix.os }}
+    strategy:
+      matrix:
+        os:
+        - ubuntu-latest
+        - windows-latest
+        python:
+        - '3.12'
+        - '3.13'
+    env:
+      PYTHONUTF8: '1'
+    steps:
+    - uses: actions/checkout@v7
+    - uses: actions/setup-python@v7
+      with:
+        python-version: ${{ matrix.python }}
+    - run: python -m pip install -r requirements-test.txt
+    - run: python -m unittest -v
+    - run: python triage.py fit examples/train.jsonl examples/calibration.jsonl --model
+        model.json
+    - run: python triage.py evaluate examples/holdout.jsonl --model model.json
+    - run: python compare_policies.py
+    - uses: actions/checkout@v7
+      if: matrix.python == '3.12'
+      with:
+        ref: aaa6b948af2da875946f9a96a12731e10c5f774b
+        path: modules/handbook-search/modules/ticket-triage/parity-checkout
+        persist-credentials: false
+        repository: peca12968/handbook-search
+    - if: matrix.python == '3.12'
+      run: 'python -m pip install --only-binary=:all: -r requirements-onnx.txt'
+    - if: matrix.python == '3.12'
+      run: python onnx_drill.py parity-checkout/check.py
+    defaults:
+      run:
+        working-directory: modules/handbook-search/modules/ticket-triage
+  ticket-triage-batch-parity-inference:
+    runs-on: ${{ matrix.os }}
+    strategy:
+      matrix:
+        os:
+        - ubuntu-latest
+        - windows-latest
+    steps:
+    - uses: actions/checkout@v7
+    - uses: actions/setup-python@v6
+      with:
+        python-version: '3.12'
+    - run: 'python -m pip install --only-binary=:all: -r requirements.txt'
+    - run: python -m unittest -v
+    - run: python model_demo.py
+    defaults:
+      run:
+        working-directory: modules/handbook-search/modules/ticket-triage/modules/batch-parity
